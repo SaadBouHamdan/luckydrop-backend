@@ -23,6 +23,7 @@ def to_out(prize: Prize) -> PrizeOut:
         remaining_entries=remaining,
         progress_percent=progress,
         status=prize.status,
+        image_url=prize.image_url,
         winning_entry_number=prize.winning_entry_number,
         winner_name=prize.winner_name,
         winner_selected_at=prize.winner_selected_at,

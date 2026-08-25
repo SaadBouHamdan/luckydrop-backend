@@ -30,6 +30,8 @@ class Prize(Base):
     total_entries: Mapped[int] = mapped_column(Integer, default=200, server_default=text("200"))
     sold_entries: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     status: Mapped[str] = mapped_column(String(30), default="active", server_default=text("'active'"))
+    image_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    image_public_id: Mapped[str | None] = mapped_column(String(300), nullable=True)
     winning_entry_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     winner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", name="fk_prizes_winner_user_id_users"), nullable=True)
     winner_email: Mapped[str | None] = mapped_column(String(320), nullable=True)

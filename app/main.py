@@ -26,6 +26,7 @@ app.include_router(winners.router)
 app.include_router(draws.router)
 
 
+@app.get("/health")
 @app.get("/api/health")
 def health():
     return {"status": "ok"}

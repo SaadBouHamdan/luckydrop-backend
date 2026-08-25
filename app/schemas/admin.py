@@ -51,6 +51,7 @@ class PublicWinnerOut(BaseModel):
     winner_name: str
     selected_at: datetime
     status: str
+    image_url: str | None = None
 
 
 class DrawStatusOut(BaseModel):

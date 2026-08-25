@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
+import logging
 from secrets import choice
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from ..database import get_db
 from ..models import Entry, Prize, User
@@ -11,8 +13,10 @@ from ..routers.prizes import to_out
 from ..schemas.admin import AdminEntryOut, PrizeCreate, PrizeUpdate, WinnerOut
 from ..schemas.prize import PrizeOut
 from ..security import get_current_admin
+from ..services.prize_images import destroy_image, read_and_validate_image, upload_image
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(get_current_admin)])
+logger = logging.getLogger(__name__)
 
 
 def winner_out(prize: Prize) -> WinnerOut:
@@ -72,6 +76,42 @@ def update_prize(prize_id: int, payload: PrizeUpdate, db: Session = Depends(get_
     return to_out(prize)
 
 
+@router.post("/prizes/{prize_id}/image", response_model=PrizeOut)
+async def replace_prize_image(
+    prize_id: int,
+    image: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    prize = db.get(Prize, prize_id)
+    if not prize:
+        raise HTTPException(status_code=404, detail="Prize not found")
+    if prize.status == "completed":
+        raise HTTPException(status_code=409, detail="Completed draws cannot be edited")
+
+    stream, image_format = await read_and_validate_image(image)
+    image_url, public_id = await run_in_threadpool(upload_image, stream, image_format)
+    previous_public_id = prize.image_public_id
+    prize.image_url = image_url
+    prize.image_public_id = public_id
+    try:
+        db.commit()
+        db.refresh(prize)
+    except Exception:
+        db.rollback()
+        try:
+            await run_in_threadpool(destroy_image, public_id)
+        except Exception:
+            logger.exception("Failed to remove an unattached Supabase Storage image")
+        raise
+
+    if previous_public_id and previous_public_id != public_id:
+        try:
+            await run_in_threadpool(destroy_image, previous_public_id)
+        except Exception:
+            logger.exception("Failed to remove replaced Supabase Storage image %s", previous_public_id)
+    return to_out(prize)
+
+
 @router.delete("/prizes/{prize_id}")
 def delete_prize(prize_id: int, db: Session = Depends(get_db)):
     prize = db.scalar(select(Prize).where(Prize.id == prize_id).with_for_update())
@@ -83,8 +123,14 @@ def delete_prize(prize_id: int, db: Session = Depends(get_db)):
             status_code=409,
             detail="Prizes with sold entries cannot be permanently deleted. Archive this prize instead.",
         )
+    image_public_id = prize.image_public_id
     db.delete(prize)
     db.commit()
+    if image_public_id:
+        try:
+            destroy_image(image_public_id)
+        except Exception:
+            logger.exception("Failed to remove Supabase Storage image for deleted prize %s", prize_id)
     return {"detail": "Prize permanently deleted", "prize_id": prize_id}
 
 

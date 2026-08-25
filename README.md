@@ -16,11 +16,11 @@ python -m uvicorn app.main:app --reload --port 8000
 
 Open:
 - API docs: http://127.0.0.1:8000/docs
-- Health: http://127.0.0.1:8000/api/health
+- Health: http://127.0.0.1:8000/health (also available at `/api/health`)
 
 ## Main endpoints
 
-- `GET /api/health`
+- `GET /health` or `GET /api/health`
 - `GET /api/prizes`
 - `GET /api/prizes/{prize_id}`
 - `POST /api/entries`
@@ -66,3 +66,9 @@ python -m alembic stamp 20260824_0001
 ```
 
 Do not stamp a new empty database; use `upgrade head` so Alembic creates and validates the complete schema. Future model changes should be added as new revisions rather than through startup-time DDL.
+
+## Prize images
+
+Create a public Supabase Storage bucket (the default name is `prize-images`) and set `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, and `SUPABASE_STORAGE_BUCKET` in the backend environment. Admins can upload JPG, PNG, or WebP prize images up to 5 MB. The API verifies each file and uploads it directly from memory to Supabase Storage; Render's filesystem is not used for permanent storage.
+
+The Supabase secret key belongs only in the backend environment and must never be configured in Vite or Vercel. The bucket must be public so stored image URLs can render on public LuckyDrop pages. Existing prizes without an image continue to use the built-in fallback artwork.
